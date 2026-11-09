@@ -1,5 +1,6 @@
 package com.dev.gerenciador_projetos.user.service;
 
+import com.dev.gerenciador_projetos.exception.BadCredentialsException;
 import com.dev.gerenciador_projetos.exception.ConflictException;
 import com.dev.gerenciador_projetos.security.AuthenticatedUser;
 import com.dev.gerenciador_projetos.security.JwtService;
@@ -10,7 +11,6 @@ import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
