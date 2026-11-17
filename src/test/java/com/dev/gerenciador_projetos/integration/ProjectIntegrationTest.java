@@ -1,0 +1,139 @@
+package com.dev.gerenciador_projetos.integration;
+
+import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
+import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
+import com.dev.gerenciador_projetos.security.AuthenticatedUser;
+import com.dev.gerenciador_projetos.user.entity.User;
+import com.dev.gerenciador_projetos.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+
+import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
+import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
+import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+public class ProjectIntegrationTest {
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @BeforeEach
+    void cleanDatabase() {
+        projectRepository.deleteAll();
+        userRepository.deleteAll();
+    }
+
+    @Test
+    void create_ShouldCreateProject_WhenSuccessfully() throws Exception {
+        saveUser();
+
+        CreateProjectRequestDTO request = createProjectDTO();
+
+        mockMvc.perform(post("/project/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        List<Project> projects = projectRepository.findAll();
+
+        assertEquals(1, projects.size());
+        assertEquals(request.name(), projects.get(0).getName());
+    }
+
+    @Test
+    void create_ShouldReturnConflict_WhenUserTriesToCreateProjectWithSameName() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        CreateProjectRequestDTO request = createProjectDTO();
+
+        mockMvc.perform(post("/project/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        List<Project> projects = projectRepository.findAll();
+
+        assertEquals(1, projects.size());
+    }
+
+    @Test
+    void create_ShouldCreateProject_WhenTwoDifferentUserCreateProjectsWithSameNames() throws Exception {
+        User user1 = saveUser();
+        Project project1 = createProject(user1);
+        projectRepository.save(project1);
+
+        User user2 = User.create("user2@email.com", "password");
+        autenticateUser(user2);
+        userRepository.save(user2);
+
+        CreateProjectRequestDTO request = createProjectDTO();
+
+        mockMvc.perform(post("/project/create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        List<Project> projects = projectRepository.findAll();
+
+        assertEquals(2, projects.size());
+        assertEquals(projects.get(1).getName(), projects.get(0).getName());
+        assertNotEquals(projects.get(1).getUser(), projects.get(0).getUser());
+    }
+
+    private User saveUser() {
+        User user = createUser();
+        autenticateUser(user);
+        userRepository.save(user);
+        return user;
+    }
+
+    protected void autenticateUser(User user) {
+        AuthenticatedUser authenticatedUser = AuthenticatedUser.from(user);
+
+        Authentication authentication =
+                new UsernamePasswordAuthenticationToken(
+                        user.getId().toString(),
+                        null,
+                        authenticatedUser.getAuthorities()
+                );
+
+        SecurityContext context =
+                SecurityContextHolder.createEmptyContext();
+
+        context.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(context);
+    }
+}
