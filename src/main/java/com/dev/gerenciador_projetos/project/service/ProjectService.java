@@ -52,6 +52,18 @@ public class ProjectService {
                 .toList();
     }
 
+
+    @Transactional(readOnly = true)
+    public ProjectResponseDTO findById(UUID id) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        return ProjectResponseDTO.toProjectDTO(project);
+    }
+
+
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

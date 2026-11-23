@@ -1,6 +1,7 @@
 package com.dev.gerenciador_projetos.controller;
 
 import com.dev.gerenciador_projetos.exception.ConflictException;
+import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.controller.ProjectController;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
@@ -107,5 +108,43 @@ public class ProjectControllerTest {
 
         verify(projectService).findAll();
     }
+
+
+    @Test
+    void findById_ShouldReturnProject_WhenSuccessfully() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        ProjectResponseDTO response = new ProjectResponseDTO(
+                projectId,
+                "My project",
+                "Project description",
+                OffsetDateTime.now()
+        );
+
+        when(projectService.findById(projectId))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/project/{id}", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(projectId.toString()))
+                .andExpect(jsonPath("$.name").value("My project"))
+                .andExpect(jsonPath("$.description").value("Project description"));
+
+        verify(projectService).findById(projectId);
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectService.findById(projectId))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(get("/project/{id}", projectId))
+                .andExpect(status().isNotFound());
+
+        verify(projectService).findById(projectId);
+    }
+
 
 }

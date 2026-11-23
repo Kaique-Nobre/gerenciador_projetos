@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.UUID;
 
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
@@ -147,6 +148,45 @@ public class ProjectIntegrationTest {
         mockMvc.perform(get("/project"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
+    }
+
+
+    @Test
+    void findById_ShouldReturnProject_WhenProjectBelongsToAuthenticatedUser() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        mockMvc.perform(get("/project/{id}", project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(project.getId().toString()))
+                .andExpect(jsonPath("$.name").value(project.getName()))
+                .andExpect(jsonPath("$.description").value(project.getDescription()));
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{id}", projectId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        saveUser();
+
+        User anotherUser = User.create("another@email.com", "password");
+        userRepository.save(anotherUser);
+
+        Project project = createProject(anotherUser);
+        projectRepository.save(project);
+
+        mockMvc.perform(get("/project/{id}", project.getId()))
+                .andExpect(status().isNotFound());
     }
 
 

@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/project")
@@ -28,6 +29,13 @@ public class ProjectController {
         List<ProjectResponseDTO> projects = service.findAll();
 
         return ResponseEntity.ok(projects);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ProjectResponseDTO> findById(@PathVariable UUID id) {
+        ProjectResponseDTO responseDTO = service.findById(id);
+
+        return ResponseEntity.ok(responseDTO);
     }
 
 }

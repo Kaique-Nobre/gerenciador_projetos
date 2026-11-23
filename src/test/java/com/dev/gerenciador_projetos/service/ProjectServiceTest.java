@@ -24,6 +24,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
@@ -142,6 +143,35 @@ public class ProjectServiceTest {
         );
 
         verify(projectRepository, never()).findAllByUser(any());
+    }
+
+
+    @Test
+    void findById_ShouldReturnProject_WhenProjectExists() throws Exception{
+        Project project = createProject(user);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        ProjectResponseDTO response = projectService.findById(project.getId());
+
+        assertNotNull(response);
+        assertEquals(project.getId(), response.id());
+        assertEquals(project.getName(), response.name());
+        assertEquals(project.getDescription(), response.description());
+
+        verify(projectRepository).findByIdAndUser(project.getId(), user);
+    }
+
+    @Test
+    void findById_ShouldThrowResourceNotFound_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.findById(projectId));
+
+        verify(projectRepository).findByIdAndUser(projectId, user);
     }
 
 }
