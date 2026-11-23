@@ -27,8 +27,10 @@ import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
 import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -111,6 +113,42 @@ public class ProjectIntegrationTest {
         assertEquals(projects.get(1).getName(), projects.get(0).getName());
         assertNotEquals(projects.get(1).getUser(), projects.get(0).getUser());
     }
+
+
+    @Test
+    void findAll_ShouldReturnOnlyAuthenticatedUserProjects_WhenSuccessfully() throws Exception {
+        User user1 = saveUser();
+
+        Project project1 = createProject(user1);
+        Project project2 = Project.create("Another project", "Another description", user1);
+
+        projectRepository.saveAll(List.of(project1, project2));
+
+        User user2 = User.create("user2@email.com", "password");
+        userRepository.save(user2);
+
+        Project project3 = Project.create("User 2 project", "Another description", user2);
+
+        projectRepository.save(project3);
+
+        mockMvc.perform(get("/project"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath(
+                        "$[*].name",
+                        containsInAnyOrder("project", "Another project")
+                ));
+    }
+
+    @Test
+    void findAll_ShouldReturnEmptyList_WhenUserHasNoProjects() throws Exception {
+        saveUser();
+
+        mockMvc.perform(get("/project"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
 
     private User saveUser() {
         User user = createUser();

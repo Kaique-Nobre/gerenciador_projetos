@@ -1,7 +1,9 @@
 package com.dev.gerenciador_projetos.service;
 
 import com.dev.gerenciador_projetos.exception.ConflictException;
+import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
+import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.project.service.ProjectService;
@@ -23,10 +25,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.List;
 import java.util.Optional;
 
+import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
 import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -91,7 +93,7 @@ public class ProjectServiceTest {
     }
 
     @Test
-    void shouldThrowConflictExceptionWhenProjectAlreadyExists() {
+    void create_shouldThrowConflictException_WhenProjectAlreadyExists() {
         CreateProjectRequestDTO request = createProjectDTO();
 
         when(projectRepository.existsByNameAndUser(request.name(), user)).thenReturn(true);
@@ -100,4 +102,46 @@ public class ProjectServiceTest {
 
         verify(projectRepository, never()).save(any(Project.class));
     }
+
+
+    @Test
+    void findAll_ShouldReturnUserProjects_WhenSuccessfully() {
+        Project project1 = createProject(user);
+        Project project2 = Project.create("Another project", "Another description", user);
+
+        when(projectRepository.findAllByUser(user))
+                .thenReturn(List.of(project1, project2));
+
+        List<ProjectResponseDTO> response = projectService.findAll();
+
+        assertEquals(2, response.size());
+        assertEquals(project1.getName(), response.get(0).name());
+        assertEquals(project2.getName(), response.get(1).name());
+
+        verify(userRepository).findById(user.getId());
+        verify(projectRepository).findAllByUser(user);
+    }
+
+    @Test
+    void findAll_ShouldReturnEmptyList_WhenUserHasNoProjects() {
+        when(projectRepository.findAllByUser(user))
+                .thenReturn(List.of());
+
+        List<ProjectResponseDTO> response = projectService.findAll();
+
+        assertTrue(response.isEmpty());
+
+        verify(projectRepository).findAllByUser(user);
+    }
+
+    @Test
+    void findAll_ShouldThrowResourceNotFound_WhenUserDoesNotExist() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.findAll()
+        );
+
+        verify(projectRepository, never()).findAllByUser(any());
+    }
+
 }

@@ -3,9 +3,9 @@ package com.dev.gerenciador_projetos.project.service;
 import com.dev.gerenciador_projetos.exception.ConflictException;
 import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
+import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
-import com.dev.gerenciador_projetos.security.AuthenticatedUser;
 import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,8 +14,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
+
+import static com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO.toProjectDTO;
 
 @Service
 @RequiredArgsConstructor
@@ -24,7 +26,7 @@ public class ProjectService {
     private final UserRepository userRepository;
 
     @Transactional(rollbackFor = Exception.class)
-    public void create(CreateProjectRequestDTO requestDTO) {
+    public ProjectResponseDTO create(CreateProjectRequestDTO requestDTO) {
         User user = getAuthenticatedUser();
 
         boolean existByName = projectRepository.existsByNameAndUser(requestDTO.name(), user);
@@ -35,7 +37,19 @@ public class ProjectService {
 
         Project project = Project.create(requestDTO.name(), requestDTO.description(), user);
 
-        projectRepository.save(project);
+        Project savedProject = projectRepository.save(project);
+
+        return toProjectDTO(savedProject);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectResponseDTO> findAll() {
+        User user = getAuthenticatedUser();
+
+        return projectRepository.findAllByUser(user)
+                .stream()
+                .map(ProjectResponseDTO::toProjectDTO)
+                .toList();
     }
 
     private User getAuthenticatedUser() {
