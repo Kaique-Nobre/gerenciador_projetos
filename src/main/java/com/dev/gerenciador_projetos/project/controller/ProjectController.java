@@ -2,6 +2,7 @@ package com.dev.gerenciador_projetos.project.controller;
 
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
+import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.service.ProjectService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,4 +39,19 @@ public class ProjectController {
         return ResponseEntity.ok(responseDTO);
     }
 
+    @PatchMapping("/{id}")
+    public ResponseEntity<ProjectResponseDTO> update(@PathVariable UUID id,
+                                                     @RequestBody @Valid UpdateProjectRequestDTO requestDTO) {
+
+        ProjectResponseDTO responseDTO = service.update(id, requestDTO);
+
+        return ResponseEntity.ok(responseDTO);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        service.delete(id);
+
+        return ResponseEntity.noContent().build();
+    }
 }

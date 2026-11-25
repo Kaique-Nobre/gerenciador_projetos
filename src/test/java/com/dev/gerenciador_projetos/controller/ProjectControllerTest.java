@@ -5,6 +5,8 @@ import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.controller.ProjectController;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
+import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
+import com.dev.gerenciador_projetos.project.entity.StatusProject;
 import com.dev.gerenciador_projetos.project.service.ProjectService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,8 +23,7 @@ import java.util.UUID;
 
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 
@@ -45,7 +46,8 @@ public class ProjectControllerTest {
                 UUID.randomUUID(),
                 "project",
                 "description",
-                OffsetDateTime.now());
+                OffsetDateTime.now(),
+                StatusProject.IN_PROGRESS);
 
         when(projectService.create(request)).thenReturn(responseDTO);
 
@@ -68,20 +70,24 @@ public class ProjectControllerTest {
                 .andExpect(status().isConflict());
     }
 
+
+
     @Test
     void findAll_ShouldReturnProjects_WhenSuccessfully() throws Exception {
         ProjectResponseDTO project1 = new ProjectResponseDTO(
                 UUID.randomUUID(),
                 "Project 1",
                 "Description 1",
-                OffsetDateTime.now()
+                OffsetDateTime.now(),
+                StatusProject.IN_PROGRESS
         );
 
         ProjectResponseDTO project2 = new ProjectResponseDTO(
                 UUID.randomUUID(),
                 "Project 2",
                 "Description 2",
-                OffsetDateTime.now()
+                OffsetDateTime.now(),
+                StatusProject.IN_PROGRESS
         );
 
         when(projectService.findAll())
@@ -110,6 +116,7 @@ public class ProjectControllerTest {
     }
 
 
+
     @Test
     void findById_ShouldReturnProject_WhenSuccessfully() throws Exception {
         UUID projectId = UUID.randomUUID();
@@ -118,7 +125,8 @@ public class ProjectControllerTest {
                 projectId,
                 "My project",
                 "Project description",
-                OffsetDateTime.now()
+                OffsetDateTime.now(),
+                StatusProject.IN_PROGRESS
         );
 
         when(projectService.findById(projectId))
@@ -147,4 +155,102 @@ public class ProjectControllerTest {
     }
 
 
+
+    @Test
+    void update_ShouldReturnUpdatedProject_WhenSuccessfully() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("Updated project", "Updated description");
+
+        ProjectResponseDTO response = new ProjectResponseDTO(
+                projectId,
+                request.name(),
+                request.description(),
+                OffsetDateTime.now(),
+                StatusProject.IN_PROGRESS
+        );
+
+        when(projectService.update(eq(projectId), any(UpdateProjectRequestDTO.class))).thenReturn(response);
+
+        mockMvc.perform(patch("/project/{id}", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(projectId.toString()))
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        verify(projectService).update(eq(projectId), any(UpdateProjectRequestDTO.class));
+    }
+
+    @Test
+    void update_ShouldReturnConflict_WhenNameAlreadyExists() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                "Existing project",
+                "Description"
+        );
+
+        when(projectService.update(eq(projectId), any(UpdateProjectRequestDTO.class)))
+                .thenThrow(new ConflictException("Project name already exists"));
+
+        mockMvc.perform(patch("/project/{id}", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                "New name",
+                null
+        );
+
+        when(projectService.update(eq(projectId), any(UpdateProjectRequestDTO.class)))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(patch("/project/{id}", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+
+
+    @Test
+    void delete_ShouldReturnNoContent_WhenProjectIsDeleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        doNothing().when(projectService).delete(projectId);
+
+        mockMvc.perform(delete("/project/{id}", projectId))
+                .andExpect(status().isNoContent());
+
+        verify(projectService).delete(projectId);
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        doThrow(new ResourceNotFoundException("Project not found"))
+                .when(projectService).delete(projectId);
+
+        mockMvc.perform(delete("/project/{id}", projectId))
+                .andExpect(status().isNotFound());
+
+        verify(projectService).delete(projectId);
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenIdIsInvalid() throws Exception {
+        mockMvc.perform(delete("/project/{id}", "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(projectService);
+    }
 }

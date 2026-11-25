@@ -41,12 +41,12 @@ public class Project {
         return project;
     }
 
-    public void updateProject(String name, String description) {
-        this.id = UUID.randomUUID();
+    public void changeName(String name) {
         this.name = name;
-        this.description = description;
-        this.dateCreation = OffsetDateTime.now();
-        this.status = StatusProject.IN_PROGRESS;
+    }
+
+    public void changeDescription(String descritpion) {
+        this.description = descritpion;
     }
 
     public Project completeProject(Project project) {

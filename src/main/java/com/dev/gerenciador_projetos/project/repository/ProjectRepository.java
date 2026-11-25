@@ -14,4 +14,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     Optional<Project> findByIdAndUser(UUID id, User user);
 
     List<Project> findAllByUser(User user);
+
+    boolean existsByNameAndUserAndIdNot(String name, User user, UUID id);
+
 }

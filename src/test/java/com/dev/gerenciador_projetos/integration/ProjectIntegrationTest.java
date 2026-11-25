@@ -1,6 +1,7 @@
 package com.dev.gerenciador_projetos.integration;
 
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
+import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.security.AuthenticatedUser;
@@ -26,10 +27,8 @@ import java.util.UUID;
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProjectDTO;
 import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 
@@ -116,6 +115,7 @@ public class ProjectIntegrationTest {
     }
 
 
+
     @Test
     void findAll_ShouldReturnOnlyAuthenticatedUserProjects_WhenSuccessfully() throws Exception {
         User user1 = saveUser();
@@ -149,6 +149,7 @@ public class ProjectIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
     }
+
 
 
     @Test
@@ -189,6 +190,185 @@ public class ProjectIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+
+
+    @Test
+    void update_ShouldUpdateProject_WhenSuccessfully() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                "Updated project",
+                "Updated description"
+        );
+
+        mockMvc.perform(patch("/project/{id}", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        Project updatedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(request.name(), updatedProject.getName());
+        assertEquals(request.description(), updatedProject.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnConflict_WhenNameAlreadyExists() throws Exception {
+        User user = saveUser();
+
+        Project project1 = createProject(user);
+        Project project2 = Project.create(
+                "Another project",
+                "Description",
+                user
+        );
+
+        projectRepository.saveAll(List.of(project1, project2));
+
+        String originalName = project2.getName();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                project1.getName(),
+                "Updated description"
+        );
+
+        mockMvc.perform(patch("/project/{id}", project2.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        Project unchangedProject = projectRepository.findById(project2.getId()).orElseThrow();
+
+        assertEquals(originalName, unchangedProject.getName());
+        assertEquals("Description", unchangedProject.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        saveUser();
+
+        User anotherUser = User.create("another@email.com", "password");
+        userRepository.save(anotherUser);
+
+        Project project = createProject(anotherUser);
+        projectRepository.save(project);
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                "Updated name",
+                "Updated description"
+        );
+
+        mockMvc.perform(patch("/project/{id}", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        Project unchangedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(project.getName(), unchangedProject.getName());
+        assertEquals(project.getDescription(), unchangedProject.getDescription());
+    }
+
+    @Test
+    void update_ShouldUpdateOnlyDescription_WhenNameIsNull() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        String originalName = project.getName();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                null,
+                "New description"
+        );
+
+        mockMvc.perform(patch("/project/{id}", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(originalName))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        Project updatedProject = projectRepository.findById(project.getId())
+                .orElseThrow();
+
+        assertEquals(originalName, updatedProject.getName());
+        assertEquals(request.description(), updatedProject.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(
+                "New name",
+                "New description"
+        );
+
+        mockMvc.perform(patch("/project/{id}", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+
+
+    @Test
+    void delete_ShouldDeleteProject_WhenProjectBelongsToAuthenticatedUser() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        mockMvc.perform(delete("/project/{id}", project.getId()))
+                .andExpect(status().isNoContent());
+
+        assertTrue(projectRepository.findById(project.getId()).isEmpty());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        saveUser();
+
+        User anotherUser = createUser();
+        userRepository.save(anotherUser);
+
+        Project project = createProject(anotherUser);
+        projectRepository.save(project);
+
+        mockMvc.perform(delete("/project/{id}", project.getId()))
+                .andExpect(status().isNotFound());
+
+        assertTrue(projectRepository.findById(project.getId()).isPresent());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{id}", projectId))
+                .andExpect(status().isNotFound());
+
+        assertTrue(projectRepository.findById(projectId).isEmpty());
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenIdIsInvalid() throws Exception {
+        saveUser();
+
+        mockMvc.perform(delete("/project/{id}", "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+    }
 
     private User saveUser() {
         User user = createUser();

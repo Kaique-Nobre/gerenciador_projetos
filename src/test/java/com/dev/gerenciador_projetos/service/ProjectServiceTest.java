@@ -4,6 +4,7 @@ import com.dev.gerenciador_projetos.exception.ConflictException;
 import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
+import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.project.service.ProjectService;
@@ -105,6 +106,7 @@ public class ProjectServiceTest {
     }
 
 
+
     @Test
     void findAll_ShouldReturnUserProjects_WhenSuccessfully() {
         Project project1 = createProject(user);
@@ -146,6 +148,7 @@ public class ProjectServiceTest {
     }
 
 
+
     @Test
     void findById_ShouldReturnProject_WhenProjectExists() throws Exception{
         Project project = createProject(user);
@@ -174,4 +177,150 @@ public class ProjectServiceTest {
         verify(projectRepository).findByIdAndUser(projectId, user);
     }
 
+
+
+    @Test
+    void update_ShouldUpdateProject_WhenSuccessfully() {
+        Project project = createProject(user);
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("New project name", "New description");
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(projectRepository.existsByNameAndUserAndIdNot(request.name(), user, project.getId())).thenReturn(false);
+
+        ProjectResponseDTO response = projectService.update(project.getId(), request);
+
+        assertEquals(request.name(), response.name());
+        assertEquals(request.description(), response.description());
+
+        verify(projectRepository).existsByNameAndUserAndIdNot(request.name(), user, project.getId());
+    }
+
+    @Test
+    void update_ShouldUpdateOnlyDescription_WhenNameIsNull() {
+        Project project = createProject(user);
+        String originalName = project.getName();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(null, "Updated description");
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        ProjectResponseDTO response = projectService.update(project.getId(), request);
+
+        assertEquals(originalName, response.name());
+        assertEquals(request.description(), response.description());
+
+        verify(projectRepository, never()).existsByNameAndUserAndIdNot(any(), any(), any());
+    }
+
+    @Test
+    void update_ShouldUpdateOnlyName_WhenDescriptionIsNull() {
+        Project project = createProject(user);
+        String originalDescription = project.getDescription();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("Updated name", null);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(projectRepository.existsByNameAndUserAndIdNot(request.name(), user, project.getId())).thenReturn(false);
+
+        ProjectResponseDTO response = projectService.update(project.getId(), request);
+
+        assertEquals(request.name(), response.name());
+        assertEquals(originalDescription, response.description());
+    }
+
+    @Test
+    void update_ShouldKeepSameName_WhenNameIsNotChanged() {
+        Project project = createProject(user);
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO(project.getName(), "Updated description");
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        ProjectResponseDTO response = projectService.update(project.getId(), request);
+
+        assertEquals(project.getName(), response.name());
+        assertEquals(request.description(), response.description());
+
+        verify(projectRepository, never()).existsByNameAndUserAndIdNot(any(), any(), any());
+    }
+
+    @Test
+    void update_ShouldThrowConflictException_WhenNameAlreadyExists() {
+        Project project = createProject(user);
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("Existing project", "New description");
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(projectRepository.existsByNameAndUserAndIdNot(request.name(), user, project.getId())).thenReturn(true);
+
+        assertThrows(ConflictException.class, () -> projectService.update(project.getId(), request));
+
+        assertEquals("project", project.getName());
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void update_ShouldThrowResourceNotFound_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("New name", "New description");
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.update(projectId, request));
+
+        verify(projectRepository, never()).existsByNameAndUserAndIdNot(any(), any(), any());
+    }
+
+
+    @Test
+    void update_ShouldThrowResourceNotFound_WhenProjectBelongsToAnotherUser() {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateProjectRequestDTO request = new UpdateProjectRequestDTO("New name", "New description");
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.update(projectId, request));
+    }
+
+
+
+    @Test
+    void delete_ShouldDeleteProject_WhenProjectBelongsToAuthenticatedUser() {
+        Project project = createProject(user);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        projectService.delete(project.getId());
+
+        verify(projectRepository).findByIdAndUser(project.getId(), user);
+        verify(projectRepository).delete(project);
+    }
+
+    @Test
+    void delete_ShouldThrowResourceNotFoundException_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.delete(projectId));
+
+        verify(projectRepository, never()).delete(any(Project.class));
+    }
+
+    @Test
+    void delete_ShouldThrowResourceNotFoundException_WhenProjectBelongsToAnotherUser() {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.delete(projectId));
+
+        verify(projectRepository, never()).delete(any(Project.class));
+    }
 }

@@ -4,6 +4,7 @@ import com.dev.gerenciador_projetos.exception.ConflictException;
 import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
+import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.user.entity.User;
@@ -63,6 +64,43 @@ public class ProjectService {
         return ProjectResponseDTO.toProjectDTO(project);
     }
 
+
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectResponseDTO update(UUID id, UpdateProjectRequestDTO requestDTO) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        if (requestDTO.name() != null  && !requestDTO.name().equals(project.getName())) {
+
+            boolean nameAlreadyExists = projectRepository.existsByNameAndUserAndIdNot(requestDTO.name(), user, id);
+
+            if (nameAlreadyExists) {
+                throw new ConflictException("Project with name: " + requestDTO.name() + " already exist");
+            }
+
+            project.changeName(requestDTO.name());
+        }
+
+        if (requestDTO.description() != null) {
+            project.changeDescription(requestDTO.description());
+        }
+
+        return ProjectResponseDTO.toProjectDTO(project);
+    }
+
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(UUID id) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(id, user)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Project not found"));
+
+        projectRepository.delete(project);
+    }
 
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
