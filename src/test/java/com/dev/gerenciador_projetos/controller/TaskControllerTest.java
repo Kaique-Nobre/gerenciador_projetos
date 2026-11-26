@@ -1,0 +1,146 @@
+package com.dev.gerenciador_projetos.controller;
+
+import com.dev.gerenciador_projetos.exception.ConflictException;
+import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
+import com.dev.gerenciador_projetos.task.controller.TaskController;
+import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
+import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.service.TaskService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.UUID;
+
+import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskRequest;
+import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskResponse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(TaskController.class)
+@AutoConfigureMockMvc(addFilters = false)
+public class TaskControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockitoBean
+    private TaskService taskService;
+
+    @Test
+    void create_ShouldReturnCreated_WhenTaskIsCreated() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        TaskResponseDTO response = createTaskResponse(request);
+
+        when(taskService.create(eq(projectId), any(CreateTaskRequestDTO.class))).thenReturn(response);
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(response.id().toString()))
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        verify(taskService).create(eq(projectId), any(CreateTaskRequestDTO.class));
+    }
+
+    @Test
+    void create_ShouldReturnConflict_WhenTaskNameAlreadyExists() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        when(taskService.create(eq(projectId), any(CreateTaskRequestDTO.class)))
+                .thenThrow(new ConflictException("Task already exists"));
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        verify(taskService).create(eq(projectId), any(CreateTaskRequestDTO.class));
+    }
+
+    @Test
+    void create_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        when(taskService.create(eq(projectId), any(CreateTaskRequestDTO.class)))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).create(eq(projectId), any(CreateTaskRequestDTO.class));
+    }
+
+    @Test
+    void create_ShouldReturnBadRequest_WhenTaskNameIsBlank() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "   ",
+                "Implement JWT authentication"
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void create_ShouldReturnBadRequest_WhenTaskDescriptionIsBlank() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "Implement authentication",
+                ""
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void create_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "Implement authentication",
+                "Implement JWT authentication"
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", "invalid-uuid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+}

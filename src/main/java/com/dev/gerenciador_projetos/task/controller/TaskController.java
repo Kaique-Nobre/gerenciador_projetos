@@ -1,0 +1,27 @@
+package com.dev.gerenciador_projetos.task.controller;
+
+import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
+import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.service.TaskService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/project/{projectId}/tasks")
+@RequiredArgsConstructor
+public class TaskController {
+    private final TaskService taskService;
+
+    @PostMapping
+    public ResponseEntity<TaskResponseDTO> create(@PathVariable UUID projectId,
+                                                  @RequestBody @Valid CreateTaskRequestDTO requestDTO) {
+        TaskResponseDTO responseDTO = taskService.create(projectId, requestDTO);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
+    }
+}

@@ -1,0 +1,247 @@
+package com.dev.gerenciador_projetos.integration;
+
+import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
+import com.dev.gerenciador_projetos.security.AuthenticatedUser;
+import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
+import com.dev.gerenciador_projetos.task.entity.Task;
+import com.dev.gerenciador_projetos.task.repository.TaskRepository;
+import com.dev.gerenciador_projetos.user.entity.User;
+import com.dev.gerenciador_projetos.user.repository.UserRepository;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.UUID;
+
+import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
+import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskRequest;
+import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+public class TaskIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private TaskRepository taskRepository;
+
+    @BeforeEach
+    void setUp() {
+        taskRepository.deleteAll();
+        projectRepository.deleteAll();
+        userRepository.deleteAll();
+    }
+
+    @Test
+    void create_ShouldCreateTask_WhenDataIsValid() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        project = projectRepository.save(project);
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        MvcResult result = mockMvc.perform(post("/project/{projectId}/tasks", project.getId())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(request)))
+
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andReturn();
+
+        UUID taskId = UUID.fromString(
+                JsonPath.read(result.getResponse().getContentAsString(), "$.id")
+        );
+
+        Task savedTask = taskRepository.findById(taskId).orElseThrow();
+
+        assertEquals(request.name(), savedTask.getName());
+        assertEquals(request.description(), savedTask.getDescription());
+        assertEquals(project.getId(), savedTask.getProject().getId());
+        assertEquals(StatusTask.IN_PROGRESS, savedTask.getStatus());
+        assertNotNull(savedTask.getCreatedAt());
+        assertNull(savedTask.getFinishedAt());
+    }
+
+    @Test
+    void create_ShouldReturnConflict_WhenTaskNameAlreadyExistsInProject() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        project = projectRepository.save(project);
+
+        Task existingTask = Task.create(
+                "Implement authentication",
+                "Existing task",
+                project
+        );
+
+        taskRepository.save(existingTask);
+
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "Implement authentication",
+                "Another task with the same name"
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        assertEquals(1, taskRepository.count());
+    }
+
+    @Test
+    void create_ShouldAllowSameTaskName_WhenProjectsAreDifferent() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+        Project project2 = projectRepository.save(createProject(user));
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project1.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project2.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        assertEquals(2, taskRepository.count());
+    }
+
+    @Test
+    void create_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        mockMvc.perform(post("/project/{projectId}/tasks", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void create_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User owner = createUser();
+        userRepository.save(owner);
+
+        Project project = projectRepository.save(createProject(owner));
+
+        User anotherUser = saveUser();
+
+        autenticateUser(anotherUser);
+
+        CreateTaskRequestDTO request = createTaskRequest();
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void create_ShouldReturnBadRequest_WhenTaskNameIsBlank() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "   ",
+                "Implement JWT authentication"
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void create_ShouldReturnBadRequest_WhenTaskDescriptionIsBlank() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        CreateTaskRequestDTO request = new CreateTaskRequestDTO(
+                "Implement authentication",
+                "   "
+        );
+
+        mockMvc.perform(post("/project/{projectId}/tasks", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    private User saveUser() {
+        User user = createUser();
+        autenticateUser(user);
+        userRepository.save(user);
+        return user;
+    }
+
+    protected void autenticateUser(User user) {
+        AuthenticatedUser authenticatedUser = AuthenticatedUser.from(user);
+
+        Authentication authentication =
+                new UsernamePasswordAuthenticationToken(
+                        user.getId().toString(),
+                        null,
+                        authenticatedUser.getAuthorities()
+                );
+
+        SecurityContext context =
+                SecurityContextHolder.createEmptyContext();
+
+        context.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(context);
+    }
+}
