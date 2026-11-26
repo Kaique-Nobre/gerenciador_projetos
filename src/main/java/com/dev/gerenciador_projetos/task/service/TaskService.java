@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -51,6 +52,19 @@ public class TaskService {
         taskRepository.save(task);
 
         return TaskResponseDTO.toTaskDTO(task);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskResponseDTO> findAll(UUID projectId) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        return taskRepository.findAllByProject(project)
+                .stream()
+                .map(TaskResponseDTO::toTaskDTO)
+                .toList();
     }
 
     private User getAuthenticatedUser() {

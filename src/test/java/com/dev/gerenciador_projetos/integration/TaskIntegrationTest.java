@@ -26,11 +26,15 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
+import java.util.List;
 
 import static com.dev.gerenciador_projetos.util.ProjectCreator.createProject;
 import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskRequest;
 import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -218,6 +222,96 @@ public class TaskIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertEquals(0, taskRepository.count());
+    }
+
+
+
+    @Test
+    void findAll_ShouldReturnOnlyProjectTasks_WhenProjectHasTasks() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+        Project project2 = projectRepository.save(createProject(user));
+
+        Task task1 = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project1
+        );
+
+        Task task2 = Task.create(
+                "Create registration",
+                "Implement user registration",
+                project1
+        );
+
+        Task task3 = Task.create(
+                "Create dashboard",
+                "Implement project dashboard",
+                project2
+        );
+
+        taskRepository.saveAll(List.of(task1, task2, task3));
+
+        mockMvc.perform(get("/project/{projectId}/tasks", project1.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].name",
+                        containsInAnyOrder(
+                                "Implement authentication",
+                                "Create registration"
+                        )));
+    }
+
+    @Test
+    void findAll_ShouldReturnEmptyList_WhenProjectHasNoTasks() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        mockMvc.perform(get("/project/{projectId}/tasks", project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void findAll_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        saveUser();
+
+        User anotherUser = createUser();
+        anotherUser = userRepository.save(anotherUser);
+
+        Project project = projectRepository.save(createProject(anotherUser));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        taskRepository.save(task);
+
+
+        mockMvc.perform(get("/project/{projectId}/tasks", project.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findAll_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks", projectId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findAll_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        saveUser();
+
+        mockMvc.perform(get("/project/{projectId}/tasks", "invalid-uuid"))
+                .andExpect(status().isBadRequest());
     }
 
     private User saveUser() {

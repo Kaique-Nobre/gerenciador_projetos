@@ -5,6 +5,7 @@ import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.task.controller.TaskController;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.service.TaskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,13 +16,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskRequest;
 import static com.dev.gerenciador_projetos.util.TaskCreator.createTaskResponse;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -139,6 +144,76 @@ public class TaskControllerTest {
         mockMvc.perform(post("/project/{projectId}/tasks", "invalid-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+
+
+    @Test
+    void findAll_ShouldReturnTasks_WhenProjectHasTasks() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        List<TaskResponseDTO> response = List.of(
+                new TaskResponseDTO(
+                        UUID.randomUUID(),
+                        "Implement authentication",
+                        "Implement JWT authentication",
+                        OffsetDateTime.now(),
+                        null,
+                        StatusTask.IN_PROGRESS
+                ),
+                new TaskResponseDTO(
+                        UUID.randomUUID(),
+                        "Create registration",
+                        "Implement user registration",
+                        OffsetDateTime.now(),
+                        null,
+                        StatusTask.IN_PROGRESS
+                )
+        );
+
+        when(taskService.findAll(projectId)).thenReturn(response);
+
+        mockMvc.perform(get("/project/{projectId}/tasks", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].name").value("Implement authentication"))
+                .andExpect(jsonPath("$[1].name").value("Create registration"));
+
+        verify(taskService).findAll(projectId);
+    }
+
+    @Test
+    void findAll_ShouldReturnEmptyList_WhenProjectHasNoTasks() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(taskService.findAll(projectId)).thenReturn(List.of());
+
+        mockMvc.perform(get("/project/{projectId}/tasks", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        verify(taskService).findAll(projectId);
+    }
+
+    @Test
+    void findAll_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(taskService.findAll(projectId))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(get("/project/{projectId}/tasks", projectId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).findAll(projectId);
+    }
+
+    @Test
+    void findAll_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        mockMvc.perform(get("/project/{projectId}/tasks", "invalid-uuid"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(taskService);

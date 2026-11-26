@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -23,5 +24,12 @@ public class TaskController {
         TaskResponseDTO responseDTO = taskService.create(projectId, requestDTO);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<TaskResponseDTO>> findAll(@PathVariable UUID projectId) {
+        List<TaskResponseDTO> response = taskService.findAll(projectId);
+
+        return ResponseEntity.ok(response);
     }
 }
