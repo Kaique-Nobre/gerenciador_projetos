@@ -5,6 +5,8 @@ import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.security.AuthenticatedUser;
+import com.dev.gerenciador_projetos.task.entity.Task;
+import com.dev.gerenciador_projetos.task.repository.TaskRepository;
 import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,8 +50,12 @@ public class ProjectIntegrationTest {
     @Autowired
     private ProjectRepository projectRepository;
 
+    @Autowired
+    private TaskRepository taskRepository;
+
     @BeforeEach
     void cleanDatabase() {
+        taskRepository.deleteAll();
         projectRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -322,32 +328,62 @@ public class ProjectIntegrationTest {
 
 
     @Test
-    void delete_ShouldDeleteProject_WhenProjectBelongsToAuthenticatedUser() throws Exception {
+    void delete_ShouldDeleteProjectAndItsTasks_WhenProjectBelongsToAuthenticatedUser() throws Exception {
         User user = saveUser();
 
-        Project project = createProject(user);
-        projectRepository.save(project);
+        Project project = projectRepository.save(createProject(user));
+
+        Task task1 = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        Task task2 = Task.create(
+                "Create user registration",
+                "Implement user registration",
+                project
+        );
+
+        taskRepository.saveAll(List.of(task1, task2));
+
+        assertEquals(2, taskRepository.count());
 
         mockMvc.perform(delete("/project/{id}", project.getId()))
                 .andExpect(status().isNoContent());
 
         assertTrue(projectRepository.findById(project.getId()).isEmpty());
+
+        assertTrue(taskRepository.findById(task1.getId()).isEmpty());
+        assertTrue(taskRepository.findById(task2.getId()).isEmpty());
+
+        assertEquals(0, taskRepository.count());
     }
 
     @Test
-    void delete_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+    void delete_ShouldNotDeleteProjectOrTasks_WhenProjectBelongsToAnotherUser() throws Exception {
         saveUser();
 
         User anotherUser = createUser();
         userRepository.save(anotherUser);
 
-        Project project = createProject(anotherUser);
-        projectRepository.save(project);
+        Project project = projectRepository.save(createProject(anotherUser));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        taskRepository.save(task);
 
         mockMvc.perform(delete("/project/{id}", project.getId()))
                 .andExpect(status().isNotFound());
 
         assertTrue(projectRepository.findById(project.getId()).isPresent());
+        assertTrue(taskRepository.findById(task.getId()).isPresent());
+
+        assertEquals(1, taskRepository.count());
     }
 
     @Test

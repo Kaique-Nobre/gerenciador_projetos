@@ -1,10 +1,13 @@
 package com.dev.gerenciador_projetos.project.entity;
 
+import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.user.entity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -27,6 +30,12 @@ public class Project {
 
     @Enumerated(EnumType.STRING)
     private StatusProject status;
+
+    @OneToMany(
+            mappedBy = "project",
+            cascade = CascadeType.REMOVE
+    )
+    private List<Task> tasks = new ArrayList<>();
 
     public static Project create(String name, String description, User user) {
         Project project = new Project();
