@@ -314,6 +314,121 @@ public class TaskIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+
+
+    @Test
+    void findById_ShouldReturnTask_WhenTaskExistsInProject() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(task.getId().toString()))
+                .andExpect(jsonPath("$.name").value("Implement authentication"))
+                .andExpect(jsonPath("$.description").value("Implement JWT authentication"))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(task.getName(), savedTask.getName());
+        assertEquals(task.getDescription(), savedTask.getDescription());
+        assertEquals(project.getId(), savedTask.getProject().getId());
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project.getId(), taskId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenTaskBelongsToAnotherProject() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+        Project project2 = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project2
+        );
+
+        task = taskRepository.save(task);
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project1.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User owner = createUser();
+        owner = userRepository.save(owner);
+
+        Project project = projectRepository.save(createProject(owner));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        User anotherUser = saveUser();
+
+        autenticateUser(anotherUser);
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void findById_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        saveUser();
+
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void findById_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project.getId(), "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+    }
+
     private User saveUser() {
         User user = createUser();
         autenticateUser(user);

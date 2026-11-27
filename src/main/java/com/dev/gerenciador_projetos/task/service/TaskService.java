@@ -67,6 +67,19 @@ public class TaskService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public TaskResponseDTO findById(UUID projectId, UUID taskId) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        Task task = taskRepository.findByIdAndProject(taskId, project)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+
+        return TaskResponseDTO.toTaskDTO(task);
+    }
+
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

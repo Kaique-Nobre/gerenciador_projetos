@@ -218,4 +218,80 @@ public class TaskControllerTest {
 
         verifyNoInteractions(taskService);
     }
+
+
+
+    @Test
+    void findById_ShouldReturnTask_WhenTaskExistsInProject() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        TaskResponseDTO response = new TaskResponseDTO(
+                taskId,
+                "Implement authentication",
+                "Implement JWT authentication",
+                OffsetDateTime.now(),
+                null,
+                StatusTask.IN_PROGRESS
+        );
+
+        when(taskService.findById(projectId, taskId)).thenReturn(response);
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(taskId.toString()))
+                .andExpect(jsonPath("$.name").value("Implement authentication"))
+                .andExpect(jsonPath("$.description").value("Implement JWT authentication"))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        verify(taskService).findById(projectId, taskId);
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(taskService.findById(projectId, taskId))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).findById(projectId, taskId);
+    }
+
+    @Test
+    void findById_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(taskService.findById(projectId, taskId))
+                .thenThrow(new ResourceNotFoundException("Task not found"));
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).findById(projectId, taskId);
+    }
+
+    @Test
+    void findById_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void findById_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
 }

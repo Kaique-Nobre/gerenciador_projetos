@@ -32,4 +32,13 @@ public class TaskController {
 
         return ResponseEntity.ok(response);
     }
+
+    @GetMapping("/{taskId}")
+    public ResponseEntity<TaskResponseDTO> findById(
+            @PathVariable UUID projectId,
+            @PathVariable UUID taskId
+    ) {
+        TaskResponseDTO response = taskService.findById(projectId, taskId);
+        return ResponseEntity.ok(response);
+    }
 }
