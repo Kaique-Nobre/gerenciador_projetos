@@ -26,8 +26,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -290,6 +289,81 @@ public class TaskControllerTest {
         UUID projectId = UUID.randomUUID();
 
         mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", projectId, "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+
+
+    @Test
+    void delete_ShouldReturnNoContent_WhenTaskIsDeleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        doNothing().when(taskService).delete(projectId, taskId);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNoContent());
+
+        verify(taskService).delete(projectId, taskId);
+    }
+
+    @Test
+    void delete_ShouldReturnConflict_WhenTaskIsCompleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        doThrow(new ConflictException("Completed tasks cannot be deleted"))
+                .when(taskService).delete(projectId, taskId);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isConflict());
+
+        verify(taskService).delete(projectId, taskId);
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        doThrow(new ResourceNotFoundException("Project not found")).when(taskService).delete(projectId, taskId);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).delete(projectId, taskId);
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        doThrow(new ResourceNotFoundException("Task not found")).when(taskService).delete(projectId, taskId);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).delete(projectId, taskId);
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, "invalid-uuid"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(taskService);

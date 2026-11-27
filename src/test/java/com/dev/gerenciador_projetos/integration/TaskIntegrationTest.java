@@ -34,8 +34,7 @@ import static com.dev.gerenciador_projetos.util.UserCreator.createUser;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -390,9 +389,7 @@ public class TaskIntegrationTest {
 
         task = taskRepository.save(task);
 
-        User anotherUser = saveUser();
-
-        autenticateUser(anotherUser);
+        saveUser();
 
         mockMvc.perform(get("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId()))
                 .andExpect(status().isNotFound());
@@ -429,10 +426,160 @@ public class TaskIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+
+
+    @Test
+    void delete_ShouldDeleteTask_WhenTaskIsNotCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task1 = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        Task task2 = Task.create(
+                "Create registration",
+                "Implement user registration",
+                project
+        );
+
+        taskRepository.saveAll(List.of(task1, task2));
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project.getId(), task1.getId()))
+                .andExpect(status().isNoContent());
+
+        assertFalse(taskRepository.existsById(task1.getId()));
+        assertTrue(taskRepository.existsById(task2.getId()));
+        assertEquals(1, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnConflict_WhenTaskIsCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task.completeTask();
+
+        taskRepository.save(task);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId()))
+                .andExpect(status().isConflict());
+
+        assertTrue(taskRepository.existsById(task.getId()));
+        assertEquals(1, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User owner = createUser();
+        owner = userRepository.save(owner);
+
+        Project project = projectRepository.save(createProject(owner));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        taskRepository.save(task);
+
+        saveUser();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+
+        assertTrue(taskRepository.existsById(task.getId()));
+        assertEquals(1, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenTaskBelongsToAnotherProject() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+        Project project2 = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project2
+        );
+
+        taskRepository.save(task);
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project1.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+
+        assertTrue(taskRepository.existsById(task.getId()));
+        assertEquals(1, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project.getId(), taskId))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        saveUser();
+
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void delete_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", project.getId(), "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        assertEquals(0, taskRepository.count());
+    }
+
     private User saveUser() {
         User user = createUser();
-        autenticateUser(user);
         userRepository.save(user);
+        autenticateUser(user);
         return user;
     }
 

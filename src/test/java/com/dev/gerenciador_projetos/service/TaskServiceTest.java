@@ -278,4 +278,78 @@ public class TaskServiceTest {
         verify(projectRepository).findByIdAndUser(project.getId(), user);
         verify(taskRepository).findByIdAndProject(taskId, project);
     }
+
+
+
+    @Test
+    void delete_ShouldDeleteTask_WhenTaskIsNotCompleted() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        taskService.delete(project.getId(), task.getId());
+
+        verify(projectRepository).findByIdAndUser(project.getId(), user);
+        verify(taskRepository).findByIdAndProject(task.getId(), project);
+        verify(taskRepository).delete(task);
+    }
+
+    @Test
+    void delete_ShouldThrowConflictException_WhenTaskIsCompleted() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task.completeTask();
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        assertThrows(ConflictException.class, () -> taskService.delete(project.getId(), task.getId()));
+
+        verify(taskRepository, never()).delete(any(Task.class));
+    }
+
+    @Test
+    void delete_ShouldThrowResourceNotFoundException_WhenProjectDoesNotExistOrBelongsToAnotherUser() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.delete(projectId, taskId));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void delete_ShouldThrowResourceNotFoundException_WhenTaskDoesNotExistInProject() {
+        Project project = createProject(user);
+        UUID taskId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(taskId, project)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.delete(project.getId(), taskId));
+
+        verify(taskRepository, never()).delete(any(Task.class));
+    }
 }

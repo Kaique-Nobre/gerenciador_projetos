@@ -6,6 +6,7 @@ import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.task.repository.TaskRepository;
 import com.dev.gerenciador_projetos.user.entity.User;
@@ -78,6 +79,23 @@ public class TaskService {
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
 
         return TaskResponseDTO.toTaskDTO(task);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(UUID projectId, UUID taskId) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        Task task = taskRepository.findByIdAndProject(taskId, project)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+
+        if (task.getStatus() == StatusTask.COMPLETED) {
+            throw new ConflictException("Completed tasks cannot be deleted");
+        }
+
+        taskRepository.delete(task);
     }
 
     private User getAuthenticatedUser() {

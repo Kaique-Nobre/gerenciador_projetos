@@ -41,4 +41,10 @@ public class TaskController {
         TaskResponseDTO response = taskService.findById(projectId, taskId);
         return ResponseEntity.ok(response);
     }
+
+    @DeleteMapping("/{taskId}")
+    public ResponseEntity<Void> delete(@PathVariable UUID projectId, @PathVariable UUID taskId) {
+        taskService.delete(projectId, taskId);
+        return ResponseEntity.noContent().build();
+    }
 }
