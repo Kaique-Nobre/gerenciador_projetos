@@ -550,4 +550,78 @@ public class TaskServiceTest {
         verify(taskRepository, never())
                 .existsByNameAndProjectAndIdNot(anyString(), any(Project.class), any(UUID.class));
     }
+
+
+
+    @Test
+    void complete_ShouldCompleteTask_WhenTaskIsInProgress() {
+        Project project = createProject(user);
+        Task task = Task.create("Task name", "Task description", project);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        TaskResponseDTO response = taskService.complete(project.getId(), task.getId());
+
+        assertEquals(StatusTask.COMPLETED, response.status());
+
+        verify(projectRepository).findByIdAndUser(project.getId(), user);
+        verify(taskRepository).findByIdAndProject(task.getId(), project);
+    }
+
+    @Test
+    void complete_ShouldThrowConflictException_WhenTaskIsAlreadyCompleted() {
+        Project project = createProject(user);
+        Task task = Task.create("Task name", "Task description", project);
+        task.completeTask();
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        assertThrows(ConflictException.class, () -> taskService.complete(project.getId(), task.getId()));
+
+        verify(taskRepository).findByIdAndProject(task.getId(), project);
+    }
+
+    @Test
+    void complete_ShouldThrowResourceNotFoundException_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.complete(projectId, taskId));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void complete_ShouldThrowResourceNotFoundException_WhenProjectBelongsToAnotherUser() {
+        User anotherUser = createUser();
+        Project project = createProject(anotherUser);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.complete(project.getId(), UUID.randomUUID()));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void complete_ShouldThrowResourceNotFoundException_WhenTaskDoesNotExistInProject() {
+        Project project = createProject(user);
+        UUID taskId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(taskId, project)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.complete(project.getId(), taskId));
+    }
 }

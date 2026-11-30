@@ -134,6 +134,25 @@ public class TaskService {
         taskRepository.delete(task);
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public TaskResponseDTO complete(UUID projectId, UUID taskId) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        Task task = taskRepository.findByIdAndProject(taskId, project)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+
+        if (task.getStatus() == StatusTask.COMPLETED) {
+            throw new ConflictException("Task is already completed");
+        }
+
+        task.completeTask();
+
+        return TaskResponseDTO.toTaskDTO(task);
+    }
+
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

@@ -58,4 +58,13 @@ public class TaskController {
         taskService.delete(projectId, taskId);
         return ResponseEntity.noContent().build();
     }
+
+    @PatchMapping("/{taskId}/complete")
+    public ResponseEntity<TaskResponseDTO> complete(
+            @PathVariable UUID projectId,
+            @PathVariable UUID taskId
+    ) {
+        TaskResponseDTO response = taskService.complete(projectId, taskId);
+        return ResponseEntity.ok(response);
+    }
 }

@@ -7,6 +7,9 @@ import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
 import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
+import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
+import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -101,6 +104,8 @@ public class ProjectService {
 
         projectRepository.delete(project);
     }
+
+
 
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

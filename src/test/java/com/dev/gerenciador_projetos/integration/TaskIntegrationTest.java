@@ -896,6 +896,125 @@ public class TaskIntegrationTest {
         assertTrue(taskRepository.existsById(task.getId()));
     }
 
+
+
+    @Test
+    void complete_ShouldCompleteTask_WhenTaskIsInProgress() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+        Task task = taskRepository.save(Task.create("Task name", "Task description", project));
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project.getId(), task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(task.getId().toString()))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        Task updatedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(StatusTask.COMPLETED, updatedTask.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenTaskIsAlreadyCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+        Task task = Task.create("Task name", "Task description", project);
+        task.completeTask();
+        taskRepository.save(task);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project.getId(), task.getId()))
+                .andExpect(status().isConflict());
+
+        Task unchangedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(StatusTask.COMPLETED, unchangedTask.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, taskId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User owner = createUser();
+        userRepository.save(owner);
+
+        Project project = projectRepository.save(createProject(owner));
+
+        Task task = Task.create("Task name", "Task description", project);
+        taskRepository.save(task);
+
+        saveUser();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+
+        Task unchangedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(StatusTask.IN_PROGRESS, unchangedTask.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenTaskBelongsToAnotherProject() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+
+        Project project2 = createProject(user);
+        project2.changeName("project 2");
+        projectRepository.save(project2);
+
+        Task task = Task.create("Task name", "Task description", project2);
+        taskRepository.save(task);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project1.getId(), task.getId()))
+                .andExpect(status().isNotFound());
+
+        Task unchangedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(StatusTask.IN_PROGRESS, unchangedTask.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project.getId(), taskId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        saveUser();
+
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", project.getId(), "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+    }
+
     private User saveUser() {
         User user = createUser();
         userRepository.save(user);

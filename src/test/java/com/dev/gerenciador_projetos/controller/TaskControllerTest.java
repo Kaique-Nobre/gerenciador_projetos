@@ -540,4 +540,91 @@ public class TaskControllerTest {
 
         verifyNoInteractions(taskService);
     }
+
+
+
+    @Test
+    void complete_ShouldReturnOk_WhenTaskIsCompleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        TaskResponseDTO response = new TaskResponseDTO(
+                taskId,
+                "Task name",
+                "Task description",
+                OffsetDateTime.now(),
+                null,
+                StatusTask.COMPLETED
+        );
+
+        when(taskService.complete(projectId, taskId)).thenReturn(response);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(taskId.toString()))
+                .andExpect(jsonPath("$.name").value("Task name"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        verify(taskService).complete(projectId, taskId);
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenTaskIsAlreadyCompleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(taskService.complete(projectId, taskId)).thenThrow(new ConflictException("Task is already completed"));
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, taskId))
+                .andExpect(status().isConflict());
+
+        verify(taskService).complete(projectId, taskId);
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(taskService.complete(projectId, taskId))
+                .thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).complete(projectId, taskId);
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        when(taskService.complete(projectId, taskId)).thenThrow(new ResourceNotFoundException("Task not found"));
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, taskId))
+                .andExpect(status().isNotFound());
+
+        verify(taskService).complete(projectId, taskId);
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        UUID taskId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", "invalid-uuid", taskId))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}/complete", projectId, "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
 }
