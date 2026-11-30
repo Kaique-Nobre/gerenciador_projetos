@@ -14,6 +14,7 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     List<Task> findAllByProject(Project project);
 
-
     Optional<Task> findByIdAndProject(UUID id, Project project);
+
+    boolean existsByNameAndProjectAndIdNot(String name, Project project, UUID id);
 }

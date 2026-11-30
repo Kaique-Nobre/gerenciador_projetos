@@ -2,6 +2,7 @@ package com.dev.gerenciador_projetos.task.controller;
 
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.dto.UpdateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.service.TaskService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,16 @@ public class TaskController {
             @PathVariable UUID taskId
     ) {
         TaskResponseDTO response = taskService.findById(projectId, taskId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/{taskId}")
+    public ResponseEntity<TaskResponseDTO> update(
+            @PathVariable UUID projectId,
+            @PathVariable UUID taskId,
+            @RequestBody @Valid UpdateTaskRequestDTO requestDTO
+            ) {
+        TaskResponseDTO response = taskService.update(projectId, taskId, requestDTO);
         return ResponseEntity.ok(response);
     }
 

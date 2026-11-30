@@ -5,6 +5,7 @@ import com.dev.gerenciador_projetos.exception.ResourceNotFoundException;
 import com.dev.gerenciador_projetos.task.controller.TaskController;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.dto.UpdateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.service.TaskService;
 import org.junit.jupiter.api.Test;
@@ -364,6 +365,177 @@ public class TaskControllerTest {
         UUID projectId = UUID.randomUUID();
 
         mockMvc.perform(delete("/project/{projectId}/tasks/{taskId}", projectId, "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+
+
+    @Test
+    void update_ShouldReturnOk_WhenTaskNameIsUpdated() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                null
+        );
+
+        TaskResponseDTO response = new TaskResponseDTO(
+                taskId,
+                request.name(),
+                "Implement JWT authentication",
+                OffsetDateTime.now(),
+                null,
+                StatusTask.IN_PROGRESS
+        );
+
+        when(taskService.update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value("Implement JWT authentication"));
+
+        verify(taskService).update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class));
+    }
+
+    @Test
+    void update_ShouldReturnOk_WhenTaskDescriptionIsUpdated() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                null,
+                "Implement JWT authentication with refresh token"
+        );
+
+        TaskResponseDTO response = new TaskResponseDTO(
+                taskId,
+                "Implement authentication",
+                request.description(),
+                OffsetDateTime.now(),
+                null,
+                StatusTask.IN_PROGRESS
+        );
+
+        when(taskService.update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Implement authentication"))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        verify(taskService).update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class));
+    }
+
+    @Test
+    void update_ShouldReturnOk_WhenTaskNameAndDescriptionAreUpdated() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                "Implement JWT authentication with refresh token"
+        );
+
+        TaskResponseDTO response = new TaskResponseDTO(
+                taskId,
+                request.name(),
+                request.description(),
+                OffsetDateTime.now(),
+                null,
+                StatusTask.IN_PROGRESS
+        );
+
+        when(taskService.update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        verify(taskService).update(eq(projectId), eq(taskId), any(UpdateTaskRequestDTO.class));
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenTaskNameIsBlank() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("   ", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenTaskDescriptionIsBlank() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(null, "   ");
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenNoFieldIsProvided() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(null, null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", "invalid-uuid", taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenTaskIdIsInvalid() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, "invalid-uuid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(taskService);

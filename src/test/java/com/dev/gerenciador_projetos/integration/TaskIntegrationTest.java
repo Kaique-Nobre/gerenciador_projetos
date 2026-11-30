@@ -4,6 +4,7 @@ import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.security.AuthenticatedUser;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
+import com.dev.gerenciador_projetos.task.dto.UpdateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.task.repository.TaskRepository;
@@ -574,6 +575,325 @@ public class TaskIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertEquals(0, taskRepository.count());
+    }
+
+
+
+    @Test
+    void update_ShouldUpdateTaskName_WhenOnlyNameIsProvided() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                null
+        );
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value("Implement JWT authentication"));
+
+        Task updatedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(request.name(), updatedTask.getName());
+        assertEquals("Implement JWT authentication", updatedTask.getDescription());
+    }
+
+    @Test
+    void update_ShouldUpdateTaskDescription_WhenOnlyDescriptionIsProvided() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                null,
+                "Implement JWT authentication with refresh token"
+        );
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Implement authentication"))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        Task updatedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement authentication", updatedTask.getName());
+        assertEquals(request.description(), updatedTask.getDescription());
+    }
+
+    @Test
+    void update_ShouldUpdateTaskNameAndDescription_WhenBothAreProvided() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                "Implement JWT authentication with refresh token"
+        );
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(request.name()))
+                .andExpect(jsonPath("$.description").value(request.description()));
+
+        Task updatedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals(request.name(), updatedTask.getName());
+        assertEquals(request.description(), updatedTask.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnConflict_WhenTaskIsCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task.completeTask();
+
+        task = taskRepository.save(task);
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New task name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement authentication", savedTask.getName());
+        assertEquals("Implement JWT authentication", savedTask.getDescription());
+        assertEquals(StatusTask.COMPLETED, savedTask.getStatus());
+    }
+
+    @Test
+    void update_ShouldReturnConflict_WhenTaskNameAlreadyExistsInProject() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task1 = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        Task task2 = Task.create(
+                "Create registration",
+                "Implement user registration",
+                project
+        );
+
+        taskRepository.saveAll(List.of(task1, task2));
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication",
+                null
+        );
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task2.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        Task savedTask = taskRepository.findById(task2.getId()).orElseThrow();
+
+        assertEquals("Create registration", savedTask.getName());
+        assertEquals("Implement user registration", savedTask.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User owner = createUser();
+        owner = userRepository.save(owner);
+
+        Project project = projectRepository.save(createProject(owner));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task = taskRepository.save(task);
+
+        saveUser();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New task name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement authentication", savedTask.getName());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenTaskBelongsToAnotherProject() throws Exception {
+        User user = saveUser();
+
+        Project project1 = projectRepository.save(createProject(user));
+        Project project2 = projectRepository.save(createProject(user));
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project2
+        );
+
+        task = taskRepository.save(task);
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New task name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project1.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement authentication", savedTask.getName());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void update_ShouldReturnNotFound_WhenTaskDoesNotExist() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), taskId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, taskRepository.count());
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenTaskNameIsBlank() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = taskRepository.save(
+                Task.create("Implement authentication", "Implement JWT authentication", project)
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("   ", null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement authentication", savedTask.getName());
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenTaskDescriptionIsBlank() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = taskRepository.save(
+                Task.create("Implement authentication", "Implement JWT authentication", project)
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(null, "   ");
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        Task savedTask = taskRepository.findById(task.getId()).orElseThrow();
+
+        assertEquals("Implement JWT authentication", savedTask.getDescription());
+    }
+
+    @Test
+    void update_ShouldReturnBadRequest_WhenNoFieldIsProvided() throws Exception {
+        User user = saveUser();
+
+        Project project = projectRepository.save(createProject(user));
+
+        Task task = taskRepository.save(
+                Task.create("Implement authentication", "Implement JWT authentication", project)
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(null, null);
+
+        mockMvc.perform(patch("/project/{projectId}/tasks/{taskId}", project.getId(), task.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(taskRepository.existsById(task.getId()));
     }
 
     private User saveUser() {

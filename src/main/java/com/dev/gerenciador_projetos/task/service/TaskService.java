@@ -6,6 +6,7 @@ import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.dto.UpdateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.task.repository.TaskRepository;
@@ -77,6 +78,41 @@ public class TaskService {
 
         Task task = taskRepository.findByIdAndProject(taskId, project)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+
+        return TaskResponseDTO.toTaskDTO(task);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TaskResponseDTO update(UUID projectId, UUID taskId, UpdateTaskRequestDTO requestDTO) {
+        User user = getAuthenticatedUser();
+
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        Task task = taskRepository.findByIdAndProject(taskId, project)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+
+        if (task.getStatus() == StatusTask.COMPLETED) {
+            throw new ConflictException("Completed tasks cannot be updated");
+        }
+
+        if (requestDTO.name() != null) {
+            boolean taskNameAlreadyExists = taskRepository.existsByNameAndProjectAndIdNot(
+                    requestDTO.name(),
+                    project,
+                    taskId
+            );
+
+            if (taskNameAlreadyExists) {
+                throw new ConflictException("Task with name: " + requestDTO.name() + " already exists in this project");
+            }
+
+            task.changeName(requestDTO.name());
+        }
+
+        if (requestDTO.description() != null) {
+            task.changeDescription(requestDTO.description());
+        }
 
         return TaskResponseDTO.toTaskDTO(task);
     }

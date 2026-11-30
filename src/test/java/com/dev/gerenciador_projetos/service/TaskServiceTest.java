@@ -6,6 +6,7 @@ import com.dev.gerenciador_projetos.project.entity.Project;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.task.dto.CreateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
+import com.dev.gerenciador_projetos.task.dto.UpdateTaskRequestDTO;
 import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
 import com.dev.gerenciador_projetos.task.repository.TaskRepository;
@@ -351,5 +352,202 @@ public class TaskServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> taskService.delete(project.getId(), taskId));
 
         verify(taskRepository, never()).delete(any(Task.class));
+    }
+
+
+
+    @Test
+    void update_ShouldUpdateTaskName_WhenOnlyNameIsProvided() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                null
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        when(taskRepository.existsByNameAndProjectAndIdNot(
+                request.name(), project, task.getId()
+        )).thenReturn(false);
+
+        TaskResponseDTO response = taskService.update(project.getId(), task.getId(), request);
+
+        assertEquals(request.name(), response.name());
+        assertEquals("Implement JWT authentication", response.description());
+
+        verify(taskRepository).existsByNameAndProjectAndIdNot(
+                request.name(), project, task.getId()
+        );
+    }
+
+    @Test
+    void update_ShouldUpdateTaskDescription_WhenOnlyDescriptionIsProvided() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                null,
+                "Implement JWT authentication with refresh token"
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        TaskResponseDTO response = taskService.update(project.getId(), task.getId(), request);
+
+        assertEquals("Implement authentication", response.name());
+        assertEquals(request.description(), response.description());
+
+        verify(taskRepository, never())
+                .existsByNameAndProjectAndIdNot(anyString(), any(Project.class), any(UUID.class));
+    }
+
+    @Test
+    void update_ShouldUpdateTaskNameAndDescription_WhenBothAreProvided() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Implement authentication v2",
+                "Implement JWT authentication with refresh token"
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        when(taskRepository.existsByNameAndProjectAndIdNot(
+                request.name(), project, task.getId()
+        )).thenReturn(false);
+
+        TaskResponseDTO response = taskService.update(project.getId(), task.getId(), request);
+
+        assertEquals(request.name(), response.name());
+        assertEquals(request.description(), response.description());
+
+        verify(taskRepository).existsByNameAndProjectAndIdNot(
+                request.name(), project, task.getId()
+        );
+    }
+
+    @Test
+    void update_ShouldThrowConflictException_WhenTaskIsCompleted() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        task.completeTask();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "New name",
+                null
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        assertThrows(ConflictException.class, () -> taskService.update(project.getId(), task.getId(), request));
+
+        verify(taskRepository, never())
+                .existsByNameAndProjectAndIdNot(anyString(), any(Project.class), any(UUID.class));
+    }
+
+    @Test
+    void update_ShouldThrowConflictException_WhenTaskNameAlreadyExistsInProject() {
+        Project project = createProject(user);
+
+        Task task = Task.create(
+                "Implement authentication",
+                "Implement JWT authentication",
+                project
+        );
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO(
+                "Create registration",
+                null
+        );
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(task.getId(), project))
+                .thenReturn(Optional.of(task));
+
+        when(taskRepository.existsByNameAndProjectAndIdNot(
+                request.name(), project, task.getId()
+        )).thenReturn(true);
+
+        assertThrows(ConflictException.class, () -> taskService.update(project.getId(), task.getId(), request));
+
+        assertEquals("Implement authentication", task.getName());
+
+        verify(taskRepository, never()).save(any(Task.class));
+    }
+
+    @Test
+    void update_ShouldThrowResourceNotFoundException_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        when(projectRepository.findByIdAndUser(projectId, user))
+                .thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.update(projectId, taskId, request));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void update_ShouldThrowResourceNotFoundException_WhenTaskDoesNotExistInProject() {
+        Project project = createProject(user);
+        UUID taskId = UUID.randomUUID();
+
+        UpdateTaskRequestDTO request = new UpdateTaskRequestDTO("New name", null);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user))
+                .thenReturn(Optional.of(project));
+
+        when(taskRepository.findByIdAndProject(taskId, project))
+                .thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.update(project.getId(), taskId, request));
+
+        verify(taskRepository, never())
+                .existsByNameAndProjectAndIdNot(anyString(), any(Project.class), any(UUID.class));
     }
 }
