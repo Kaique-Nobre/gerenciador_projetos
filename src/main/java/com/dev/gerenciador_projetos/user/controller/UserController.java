@@ -5,6 +5,7 @@ import com.dev.gerenciador_projetos.user.dto.LoginRequestDTO;
 import com.dev.gerenciador_projetos.user.dto.LoginResponseDTO;
 import com.dev.gerenciador_projetos.user.dto.RegisterRequestDTO;
 import com.dev.gerenciador_projetos.user.service.UserService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "User")
 @RestController
 @RequestMapping("/auth")
 @RequiredArgsConstructor
