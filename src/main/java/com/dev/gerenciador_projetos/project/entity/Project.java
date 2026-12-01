@@ -58,9 +58,7 @@ public class Project {
         this.description = descritpion;
     }
 
-    public Project completeProject(Project project) {
-        project.status = StatusProject.COMPLETED;
-
-        return project;
+    public void completeProject() {
+        this.status = StatusProject.COMPLETED;
     }
 }

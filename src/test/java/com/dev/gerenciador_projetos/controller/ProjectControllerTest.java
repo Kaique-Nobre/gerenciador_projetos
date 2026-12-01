@@ -253,4 +253,72 @@ public class ProjectControllerTest {
 
         verifyNoInteractions(projectService);
     }
+
+
+
+    @Test
+    void complete_ShouldReturnOk_WhenProjectIsCompleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        ProjectResponseDTO response = new ProjectResponseDTO(
+                projectId,
+                "Project name",
+                "Project description",
+                OffsetDateTime.now(),
+                StatusProject.COMPLETED
+        );
+
+        when(projectService.complete(projectId)).thenReturn(response);
+
+        mockMvc.perform(patch("/project/{projectId}/complete", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(projectId.toString()))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        verify(projectService).complete(projectId);
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenProjectHasPendingTasks() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectService.complete(projectId)).thenThrow(new ConflictException("Project has pending tasks"));
+
+        mockMvc.perform(patch("/project/{projectId}/complete", projectId))
+                .andExpect(status().isConflict());
+
+        verify(projectService).complete(projectId);
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenProjectIsAlreadyCompleted() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectService.complete(projectId)).thenThrow(new ConflictException("Project is already completed"));
+
+        mockMvc.perform(patch("/project/{projectId}/complete", projectId))
+                .andExpect(status().isConflict());
+
+        verify(projectService).complete(projectId);
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectService.complete(projectId)).thenThrow(new ResourceNotFoundException("Project not found"));
+
+        mockMvc.perform(patch("/project/{projectId}/complete", projectId))
+                .andExpect(status().isNotFound());
+
+        verify(projectService).complete(projectId);
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        mockMvc.perform(patch("/project/{projectId}/complete", "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(projectService);
+    }
 }

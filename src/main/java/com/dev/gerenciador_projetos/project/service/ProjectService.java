@@ -6,10 +6,12 @@ import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
 import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.entity.StatusProject;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.task.dto.TaskResponseDTO;
 import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
+import com.dev.gerenciador_projetos.task.repository.TaskRepository;
 import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ import static com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO.toProj
 public class ProjectService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+    private final TaskRepository taskRepository;
 
     @Transactional(rollbackFor = Exception.class)
     public ProjectResponseDTO create(CreateProjectRequestDTO requestDTO) {
@@ -105,7 +108,29 @@ public class ProjectService {
         projectRepository.delete(project);
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectResponseDTO complete(UUID projectId) {
+        User user = getAuthenticatedUser();
 
+        Project project = projectRepository.findByIdAndUser(projectId, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+
+        if (project.getStatus() == StatusProject.COMPLETED) {
+            throw new ConflictException("Project is already completed");
+        }
+
+        boolean hasPendingTasks = taskRepository.existsByProjectAndStatusNot(
+                project, StatusTask.COMPLETED
+        );
+
+        if (hasPendingTasks) {
+            throw new ConflictException("Project has pending tasks");
+        }
+
+        project.completeProject();
+
+        return ProjectResponseDTO.toProjectDTO(project);
+    }
 
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

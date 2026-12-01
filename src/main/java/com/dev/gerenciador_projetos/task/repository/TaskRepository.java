@@ -1,6 +1,7 @@
 package com.dev.gerenciador_projetos.task.repository;
 
 import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
 import com.dev.gerenciador_projetos.task.entity.Task;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -17,4 +18,6 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     Optional<Task> findByIdAndProject(UUID id, Project project);
 
     boolean existsByNameAndProjectAndIdNot(String name, Project project, UUID id);
+
+    boolean existsByProjectAndStatusNot(Project project, StatusTask status);
 }

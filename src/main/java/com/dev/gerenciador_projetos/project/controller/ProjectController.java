@@ -54,4 +54,10 @@ public class ProjectController {
 
         return ResponseEntity.noContent().build();
     }
+
+    @PatchMapping("/{projectId}/complete")
+    public ResponseEntity<ProjectResponseDTO> complete(@PathVariable UUID projectId) {
+        ProjectResponseDTO response = service.complete(projectId);
+        return ResponseEntity.ok(response);
+    }
 }

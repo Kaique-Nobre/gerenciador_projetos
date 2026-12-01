@@ -3,6 +3,7 @@ package com.dev.gerenciador_projetos.integration;
 import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.entity.StatusProject;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.security.AuthenticatedUser;
 import com.dev.gerenciador_projetos.task.entity.Task;
@@ -403,6 +404,124 @@ public class ProjectIntegrationTest {
         saveUser();
 
         mockMvc.perform(delete("/project/{id}", "invalid-uuid"))
+                .andExpect(status().isBadRequest());
+    }
+
+
+
+    @Test
+    void complete_ShouldCompleteProject_WhenAllTasksAreCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        Task task1 = Task.create("Task 1", "Description 1", project);
+        Task task2 = Task.create("Task 2", "Description 2", project);
+
+        task1.completeTask();
+        task2.completeTask();
+
+        taskRepository.saveAll(List.of(task1, task2));
+
+        mockMvc.perform(patch("/project/{projectId}/complete", project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(project.getId().toString()))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        Project updatedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(StatusProject.COMPLETED, updatedProject.getStatus());
+    }
+
+    @Test
+    void complete_ShouldCompleteProject_WhenProjectHasNoTasks() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        mockMvc.perform(patch("/project/{projectId}/complete", project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        Project updatedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(StatusProject.COMPLETED, updatedProject.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenProjectHasPendingTasks() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        Task completedTask = Task.create("Task 1", "Description 1", project);
+        completedTask.completeTask();
+
+        Task pendingTask = Task.create("Task 2", "Description 2", project);
+
+        taskRepository.saveAll(List.of(completedTask, pendingTask));
+
+        mockMvc.perform(patch("/project/{projectId}/complete", project.getId()))
+                .andExpect(status().isConflict());
+
+        Project unchangedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(StatusProject.IN_PROGRESS, unchangedProject.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnConflict_WhenProjectIsAlreadyCompleted() throws Exception {
+        User user = saveUser();
+
+        Project project = createProject(user);
+        project.completeProject();
+
+        projectRepository.save(project);
+
+        mockMvc.perform(patch("/project/{projectId}/complete", project.getId()))
+                .andExpect(status().isConflict());
+
+        Project unchangedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(StatusProject.COMPLETED, unchangedProject.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectBelongsToAnotherUser() throws Exception {
+        User user = createUser();
+        userRepository.save(user);
+
+        Project project = createProject(user);
+        projectRepository.save(project);
+
+        saveUser();
+
+        mockMvc.perform(patch("/project/{projectId}/complete", project.getId()))
+                .andExpect(status().isNotFound());
+
+        Project unchangedProject = projectRepository.findById(project.getId()).orElseThrow();
+
+        assertEquals(StatusProject.IN_PROGRESS, unchangedProject.getStatus());
+    }
+
+    @Test
+    void complete_ShouldReturnNotFound_WhenProjectDoesNotExist() throws Exception {
+        saveUser();
+
+        UUID projectId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/project/{projectId}/complete", projectId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void complete_ShouldReturnBadRequest_WhenProjectIdIsInvalid() throws Exception {
+        saveUser();
+
+        mockMvc.perform(patch("/project/{projectId}/complete", "invalid-uuid"))
                 .andExpect(status().isBadRequest());
     }
 

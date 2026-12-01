@@ -1,6 +1,7 @@
 package com.dev.gerenciador_projetos.project.repository;
 
 import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.entity.StatusProject;
 import com.dev.gerenciador_projetos.user.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -16,5 +17,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     List<Project> findAllByUser(User user);
 
     boolean existsByNameAndUserAndIdNot(String name, User user, UUID id);
+
+
 
 }

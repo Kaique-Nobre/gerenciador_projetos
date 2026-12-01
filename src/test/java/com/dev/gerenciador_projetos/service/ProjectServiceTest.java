@@ -6,8 +6,11 @@ import com.dev.gerenciador_projetos.project.dto.CreateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.dto.ProjectResponseDTO;
 import com.dev.gerenciador_projetos.project.dto.UpdateProjectRequestDTO;
 import com.dev.gerenciador_projetos.project.entity.Project;
+import com.dev.gerenciador_projetos.project.entity.StatusProject;
 import com.dev.gerenciador_projetos.project.repository.ProjectRepository;
 import com.dev.gerenciador_projetos.project.service.ProjectService;
+import com.dev.gerenciador_projetos.task.entity.StatusTask;
+import com.dev.gerenciador_projetos.task.repository.TaskRepository;
 import com.dev.gerenciador_projetos.user.entity.User;
 import com.dev.gerenciador_projetos.user.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +43,9 @@ public class ProjectServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private TaskRepository taskRepository;
 
     @InjectMocks
     private ProjectService projectService;
@@ -322,5 +328,74 @@ public class ProjectServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> projectService.delete(projectId));
 
         verify(projectRepository, never()).delete(any(Project.class));
+    }
+
+
+
+    @Test
+    void complete_ShouldCompleteProject_WhenAllTasksAreCompleted() {
+        Project project = createProject(user);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(taskRepository.existsByProjectAndStatusNot(project, StatusTask.COMPLETED)).thenReturn(false);
+
+        ProjectResponseDTO response = projectService.complete(project.getId());
+
+        assertEquals(StatusProject.COMPLETED, response.status());
+        assertEquals(StatusProject.COMPLETED, project.getStatus());
+
+        verify(projectRepository).findByIdAndUser(project.getId(), user);
+        verify(taskRepository).existsByProjectAndStatusNot(project, StatusTask.COMPLETED);
+    }
+
+    @Test
+    void complete_ShouldThrowConflictException_WhenProjectHasPendingTasks() {
+        Project project = createProject(user);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        when(taskRepository.existsByProjectAndStatusNot(project, StatusTask.COMPLETED)).thenReturn(true);
+
+        assertThrows(ConflictException.class, () -> projectService.complete(project.getId()));
+
+        assertEquals(StatusProject.IN_PROGRESS, project.getStatus());
+
+        verify(taskRepository).existsByProjectAndStatusNot(project, StatusTask.COMPLETED);
+    }
+
+    @Test
+    void complete_ShouldThrowConflictException_WhenProjectIsAlreadyCompleted() {
+        Project project = createProject(user);
+        project.completeProject();
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.of(project));
+
+        assertThrows(ConflictException.class, () -> projectService.complete(project.getId()));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void complete_ShouldThrowResourceNotFoundException_WhenProjectDoesNotExist() {
+        UUID projectId = UUID.randomUUID();
+
+        when(projectRepository.findByIdAndUser(projectId, user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.complete(projectId));
+
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void complete_ShouldThrowResourceNotFoundException_WhenProjectBelongsToAnotherUser() {
+        User anotherUser = createUser();
+        Project project = createProject(anotherUser);
+
+        when(projectRepository.findByIdAndUser(project.getId(), user)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> projectService.complete(project.getId()));
+
+        verifyNoInteractions(taskRepository);
     }
 }
